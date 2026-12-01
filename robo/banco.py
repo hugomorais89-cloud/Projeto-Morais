@@ -86,6 +86,16 @@ def arquivos_ok_do_dia(dia: str) -> dict[str, str]:
     return {l["seguradora"]: l["detalhe"] for l in linhas if l["detalhe"]}
 
 
+def situacoes_do_dia(dia: str) -> dict[str, dict]:
+    """{nome_seguradora: {"situacao", "detalhe"}} da última tentativa de cada seguradora no dia."""
+    with conectar() as con:
+        linhas = con.execute("""
+            SELECT e.seguradora, e.situacao, e.detalhe FROM extracoes e
+            JOIN (SELECT MAX(id) id FROM extracoes WHERE data=? GROUP BY seguradora) u ON u.id = e.id
+        """, (dia,)).fetchall()
+    return {l["seguradora"]: {"situacao": l["situacao"], "detalhe": l["detalhe"]} for l in linhas}
+
+
 def _iso(v) -> str | None:
     if v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NaT:
         return None

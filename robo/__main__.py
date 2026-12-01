@@ -51,13 +51,16 @@ def main(argv=None) -> int:
         nome, _, caminho = item.partition("=")
         arquivos_manuais[nome.strip().lower()] = Path(caminho.strip())
 
+    fora_da_planilha = []  # reprocesso: seguradoras que rodaram hoje mas não têm dados para a planilha
     reprocessar = (args.reprocessar or "").strip().lower() or None
     if reprocessar:
         if reprocessar not in SEGURADORAS:
             log.error("Seguradora desconhecida: %s (opções: %s)", reprocessar, list(SEGURADORAS))
             return 2
         log.info("Reprocessando só %s", SEGURADORAS[reprocessar].nome)
-        do_dia = banco.arquivos_ok_do_dia(datetime.now().strftime("%Y-%m-%d"))
+        dia = datetime.now().strftime("%Y-%m-%d")
+        do_dia = banco.arquivos_ok_do_dia(dia)
+        situacoes = banco.situacoes_do_dia(dia)
         escolhidas = []
         for chave, cls in SEGURADORAS.items():
             if chave == reprocessar:
@@ -67,6 +70,12 @@ def main(argv=None) -> int:
             if cls.nome in do_dia and arquivo.is_file():
                 arquivos_manuais[chave] = arquivo
                 escolhidas.append(chave)
+            elif cls.nome in situacoes:
+                # continua na aba Resumo como ERRO, para ninguém achar que não há parcelas dela
+                s = situacoes[cls.nome]
+                detalhe = (s["detalhe"] if s["situacao"] != "OK"
+                           else f"Arquivo baixado hoje não encontrado: {s['detalhe']}")
+                fora_da_planilha.append({"seguradora": cls.nome, "situacao": "ERRO", "detalhe": detalhe})
     else:
         escolhidas = [s.lower() for s in args.seguradoras]
         escolhidas += [s for s in arquivos_manuais if s not in escolhidas]
@@ -125,7 +134,8 @@ def main(argv=None) -> int:
             pw.stop()
 
     destino = config.PASTA_SAIDAS / f"CONTROLE_INADIMPLENCIA_{datetime.now():%Y-%m-%d}.xlsx"
-    gerar_planilha(dados, status, destino)
+    ordem = {cls.nome: i for i, cls in enumerate(SEGURADORAS.values())}
+    gerar_planilha(dados, sorted(status + fora_da_planilha, key=lambda s: ordem[s["seguradora"]]), destino)
     if reprocessar:
         # as outras já estão no histórico de hoje: grava só a reprocessada
         nome = SEGURADORAS[reprocessar].nome
