@@ -236,6 +236,14 @@ def inicio():
     return send_from_directory(PASTA_WEB, "index.html")
 
 
+@app.get("/marca/<path:arquivo>")
+def marca(arquivo):
+    # logos da trankztech (sem login: o favicon é pedido antes da senha)
+    if not arquivo.startswith("trankztech-"):
+        return Response(status=404)
+    return send_from_directory(PASTA_WEB, arquivo, max_age=86400)
+
+
 def main():
     from waitress import serve
 

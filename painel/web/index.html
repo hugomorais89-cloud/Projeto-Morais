@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel de Inadimplência</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231f3864%22/%3E%3Cpath d=%22M4 11V7M8 11V4M12 11V8%22 stroke=%22white%22 stroke-width=%222%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/marca/trankztech-icone.png">
 <style>
 :root{
   --bg:#f4f6f9; --card:#fff; --texto:#1b2430; --sub:#5f6b7a; --linha:#e3e8ef;
@@ -20,6 +20,15 @@ header{background:var(--azul);color:#fff;padding:14px 24px;display:flex;align-it
 header h1{font-size:18px;margin:0;font-weight:600}
 header .sub{opacity:.8;font-size:13px}
 header .esp{flex:1}
+header .logo{width:40px;height:40px;border-radius:9px;display:block;flex:none}
+.trankz{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-size:12px;opacity:.95;white-space:nowrap}
+.trankz .por{opacity:.7}
+.trankz .nome{font-size:17px;letter-spacing:-.2px;line-height:1}
+.trankz .nome b{font-weight:700;color:#fff}
+.trankz .nome span{font-weight:400;color:#8fb4ff}
+footer.marca{display:flex;justify-content:center;align-items:center;gap:8px;padding:18px 16px 26px;color:var(--sub);font-size:12px}
+footer.marca img{width:18px;height:18px;border-radius:4px}
+footer.marca b{color:var(--texto)}
 button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--linha);background:#fff;color:var(--texto);padding:7px 14px}
 button.prim{background:#fff;color:var(--azul);border:none;font-weight:600}
 button.prim:disabled{opacity:.6;cursor:wait}
@@ -79,6 +88,7 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
 .legenda{color:var(--sub);font-size:12px;margin-top:8px}
 #log{background:#0f1720;color:#cfe3ff;font:12px/1.4 Consolas,monospace;padding:10px;border-radius:6px;max-height:220px;overflow:auto;white-space:pre-wrap;margin-top:10px;display:none}
 @media (max-width:640px){
+  .trankz .por{display:none}
   header,main{padding-left:16px;padding-right:16px}
   .filtros input[type=search]{min-width:0;width:100%}
   .filtros label{flex:1 1 140px}
@@ -87,11 +97,16 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
 </head>
 <body>
 <header>
+  <img class="logo" src="/marca/trankztech-icone.png" alt="trankztech">
   <div>
     <h1>Painel de Inadimplência</h1>
     <div class="sub" id="sub-cab">Carregando…</div>
   </div>
   <div class="esp"></div>
+  <div class="trankz" title="trankztech — tecnologia e IA da Morais Seguros">
+    <span class="por">desenvolvido por</span>
+    <span class="nome"><b>trankz</b><span>tech</span></span>
+  </div>
   <button class="prim" id="btn-rodar" title="Executa o robô agora em todas as seguradoras">Atualizar agora</button>
 </header>
 
@@ -139,6 +154,10 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
     <span><button class="link" id="pg-ant">‹ Anterior</button> <span id="pg-info"></span> <button class="link" id="pg-prox">Próxima ›</button></span>
   </div>
 </main>
+<footer class="marca">
+  <img src="/marca/trankztech-icone.png" alt="">
+  <span><b>trankztech</b> · tecnologia e IA da Morais Seguros</span>
+</footer>
 
 <script>
 const $ = s => document.querySelector(s);
