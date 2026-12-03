@@ -85,6 +85,23 @@ dialog.imp .bts button:disabled{opacity:.6;cursor:wait}
 .abas{display:flex;gap:4px;margin-top:16px;border-bottom:1px solid var(--linha)}
 .abas button{border:none;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--sub)}
 .abas button.ativa{border-bottom-color:var(--azul2);color:var(--azul);font-weight:600}
+.docs{background:var(--card);border:1px solid var(--linha);border-top:none;border-radius:0 0 8px 8px;padding:6px 0}
+.docs .ajuda{color:var(--sub);font-size:12.5px;margin:6px 14px 8px}
+.docs details{border-top:1px solid var(--linha)}
+.docs summary{cursor:pointer;padding:10px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;list-style:none}
+.docs summary::-webkit-details-marker{display:none}
+.docs summary::before{content:"▸";color:var(--sub);width:10px}
+.docs details[open] summary::before{content:"▾"}
+.docs summary b{font-size:14px}
+.docs summary .info{color:var(--sub);font-size:12.5px;flex:1}
+.docs summary a,.docs td a{color:var(--azul2);font-size:12.5px;text-decoration:none}
+.docs summary a:hover,.docs td a:hover{text-decoration:underline}
+.docs table{margin:0 0 8px}
+.docs td.arqs{white-space:normal}
+.docs td.arqs a{display:inline-block;margin-right:12px}
+.docs .sumiu{color:var(--sub);font-size:12px}
+.docs .antigo td{color:var(--sub)}
+.docs .selo{font-size:11px;padding:2px 7px;border-radius:9px;background:#eef2f7;color:var(--sub)}
 .tabela-wrap{background:var(--card);border:1px solid var(--linha);border-top:none;border-radius:0 0 8px 8px;overflow:auto}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--linha);white-space:nowrap}
@@ -99,6 +116,7 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
 .risco.critico{background:var(--critico-bg);color:var(--critico)}
 .risco.atencao{background:var(--atencao-bg);color:var(--atencao)}
 .risco.monitorar{background:var(--monitorar-bg);color:var(--monitorar)}
+[hidden]{display:none!important}
 .rodape-tab{display:flex;justify-content:space-between;align-items:center;padding:10px 4px;color:var(--sub);font-size:12.5px;flex-wrap:wrap;gap:8px}
 .vazio{padding:40px;text-align:center;color:var(--sub)}
 .legenda{color:var(--sub);font-size:12px;margin-top:8px}
@@ -163,7 +181,9 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
   <div class="abas">
     <button class="ativa" data-aba="abertas">Em aberto</button>
     <button data-aba="regularizadas">Saíram da lista (provavelmente pagas)</button>
+    <button data-aba="documentos" title="Relatórios baixados das seguradoras, para consulta ou auditoria">Documentos extraídos</button>
   </div>
+  <div class="docs" id="docs" hidden></div>
   <div class="tabela-wrap"><table id="tabela"><thead></thead><tbody></tbody></table></div>
   <div class="rodape-tab">
     <span id="contagem"></span>
@@ -273,7 +293,8 @@ async function carregarParcelas() {
   preencher($("#f-seg"), parcelas.map(p => p.seguradora));
   preencher($("#f-ramo"), parcelas.map(p => p.ramo));
   preencher($("#f-pag"), parcelas.map(p => p.pagamento));
-  desenharKpis(); desenharTabela();
+  desenharKpis();
+  if (aba === "documentos") carregarDocumentos(); else desenharTabela();
 }
 
 function desenharKpis() {
@@ -354,8 +375,39 @@ function desenharTabela() {
 function trocarAba(nova) {
   aba = nova; pagina = 0;
   document.querySelectorAll(".abas button").forEach(b => b.classList.toggle("ativa", b.dataset.aba === aba));
+  $("#docs").hidden = aba !== "documentos";
+  [".filtros", ".tabela-wrap", ".rodape-tab"].forEach(sel => $(sel).hidden = aba === "documentos");
   if (aba === "regularizadas" && !COLS.regularizadas.some(([c]) => c === ordem.col)) ordem = {col:"segurado", asc:true};
   if (aba === "abertas" && !COLS.abertas.some(([c]) => c === ordem.col)) ordem = {col:"dias_cancelar", asc:true};
+}
+
+// ---------------------------------------------------------------- documentos extraídos
+async function carregarDocumentos() {
+  const box = $("#docs");
+  box.innerHTML = `<p class="ajuda">Carregando…</p>`;
+  let d;
+  try { d = await api("/api/documentos"); }
+  catch (e) { box.innerHTML = `<p class="ajuda">Não foi possível carregar: ${esc(e.message)}</p>`; return; }
+  if (!d.dias.length) { box.innerHTML = `<p class="ajuda">Nenhum relatório extraído ainda.</p>`; return; }
+  const link = (url, txt) => `<a href="${url}" download>⤓ ${esc(txt)}</a>`;
+  box.innerHTML = `<p class="ajuda">Relatórios exatamente como vieram de cada seguradora (ou como foram importados), por dia. Clique na data para ver e baixar.</p>` +
+    d.dias.map((dia, i) => {
+      const vistas = new Set();
+      const linhas = dia.documentos.map(doc => {
+        const atual = !vistas.has(doc.seguradora); vistas.add(doc.seguradora);
+        const arqs = doc.arquivos.map(a => a.existe
+          ? link(`/api/documentos/arquivo/${encodeURIComponent(a.nome)}`, a.nome)
+          : `<span class="sumiu" title="O arquivo não está mais na pasta downloads">${esc(a.nome)} (apagado)</span>`).join("");
+        return `<tr class="${atual ? "" : "antigo"}"><td>${esc(doc.seguradora)}${atual ? "" : ` <span class="selo" title="Substituído por uma extração mais recente no mesmo dia">substituído</span>`}</td>
+          <td>${HORA(doc.horario)}</td><td>${esc(doc.origem)}</td><td class="num">${doc.quantidade}</td>
+          <td class="num">${BRL(doc.valor_total)}</td><td class="arqs">${arqs}</td></tr>`;
+      }).join("");
+      return `<details ${i === 0 ? "open" : ""}><summary><b>${DATA(dia.data)}</b>
+          <span class="info">${vistas.size} seguradora(s)</span>
+          ${dia.planilha ? link(`/api/documentos/planilha/${encodeURIComponent(dia.planilha)}`, "Planilha consolidada do dia") : ""}</summary>
+        <div style="overflow:auto"><table><thead><tr><th>Seguradora</th><th>Horário</th><th>Origem</th><th class="num">Parcelas</th>
+          <th class="num">Valor</th><th>Arquivo(s)</th></tr></thead><tbody>${linhas}</tbody></table></div></details>`;
+    }).join("");
 }
 
 function exportarCSV() {
@@ -438,7 +490,11 @@ $("#btn-limpar").onclick = () => { ["#f-busca","#f-seg","#f-risco","#f-cancela",
 $("#btn-csv").onclick = exportarCSV;
 $("#pg-ant").onclick = () => { pagina--; desenharTabela(); };
 $("#pg-prox").onclick = () => { pagina++; desenharTabela(); };
-document.querySelectorAll(".abas button").forEach(b => b.onclick = () => { trocarAba(b.dataset.aba); desenharKpis(); desenharTabela(); });
+document.querySelectorAll(".abas button").forEach(b => b.onclick = () => {
+  trocarAba(b.dataset.aba);
+  if (aba === "documentos") { carregarDocumentos(); return; }
+  desenharKpis(); desenharTabela();
+});
 
 carregarPainel().then(carregarParcelas).catch(e => { $("#faixa").className = "faixa erro"; $("#faixa").textContent = "Não foi possível carregar o painel: " + e.message; });
 </script>

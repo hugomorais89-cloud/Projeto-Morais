@@ -282,6 +282,70 @@ def api_estado_robo():
     return jsonify(_estado_robo())
 
 
+# ------------------------------------------------------- documentos (auditoria)
+ORIGENS = {"robo": "Robô", "manual": "Arquivo informado", "reprocesso": "Reprocesso",
+           "importacao": "Importação manual"}
+
+
+def _arquivos_da_extracao(chave: str | None, principal: str) -> list[str]:
+    """O relatório que entrou na planilha + as partes que ele usa (ex.: Yelum 'A Vencer')."""
+    arquivos = [principal]
+    cls = SEGURADORAS.get(chave) if chave else None
+    partes = [p[0] for p in getattr(cls, "importacao", [])]
+    if len(partes) > 1 and principal.startswith(f"{chave}_{partes[0]}_"):
+        resto = Path(principal[len(f"{chave}_{partes[0]}_"):]).stem
+        for parte in partes[1:]:
+            arquivos += sorted(a.name for a in config.PASTA_DOWNLOADS.glob(f"{chave}_{parte}_{resto}.*"))
+    return arquivos
+
+
+@app.get("/api/documentos")
+@exige_login
+def api_documentos():
+    """Relatórios baixados das seguradoras, por dia (só os que entraram com sucesso)."""
+    chave_por_nome = {cls.nome: chave for chave, cls in SEGURADORAS.items()}
+    with banco.conectar() as con:
+        linhas = con.execute("""
+            SELECT e.data, e.horario, e.seguradora, e.quantidade, e.valor_total, e.detalhe, x.origem
+            FROM extracoes e JOIN execucoes x ON x.id = e.execucao_id
+            WHERE e.situacao='OK' AND IFNULL(e.detalhe,'') <> ''
+            ORDER BY e.data DESC, e.seguradora, e.id DESC
+        """).fetchall()
+    dias: dict[str, dict] = {}
+    vistos = set()
+    for l in linhas:
+        if (l["data"], l["seguradora"], l["detalhe"]) in vistos:  # mesmo arquivo reaproveitado
+            continue
+        vistos.add((l["data"], l["seguradora"], l["detalhe"]))
+        dia = dias.setdefault(l["data"], {"data": l["data"], "documentos": []})
+        arquivos = _arquivos_da_extracao(chave_por_nome.get(l["seguradora"]), l["detalhe"])
+        dia["documentos"].append({
+            "seguradora": l["seguradora"], "horario": l["horario"],
+            "origem": ORIGENS.get(l["origem"], l["origem"] or ""),
+            "quantidade": l["quantidade"], "valor_total": l["valor_total"],
+            "arquivos": [{"nome": a, "existe": (config.PASTA_DOWNLOADS / a).is_file()} for a in arquivos],
+        })
+    for d in dias.values():
+        planilha = f"CONTROLE_INADIMPLENCIA_{d['data']}.xlsx"
+        d["planilha"] = planilha if (config.PASTA_SAIDAS / planilha).is_file() else None
+    return jsonify({"dias": list(dias.values())})
+
+
+@app.get("/api/documentos/arquivo/<nome>")
+@exige_login
+def api_documento_arquivo(nome: str):
+    # send_from_directory recusa caminhos fora da pasta
+    return send_from_directory(config.PASTA_DOWNLOADS, nome, as_attachment=True)
+
+
+@app.get("/api/documentos/planilha/<nome>")
+@exige_login
+def api_documento_planilha(nome: str):
+    if not nome.startswith("CONTROLE_INADIMPLENCIA_"):
+        return Response(status=404)
+    return send_from_directory(config.PASTA_SAIDAS, nome, as_attachment=True)
+
+
 # ------------------------------------------------------------------ páginas
 @app.get("/")
 @exige_login

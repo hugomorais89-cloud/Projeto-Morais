@@ -73,6 +73,10 @@ Um site para acompanhar tudo num lugar só, aberto pelo navegador:
 - **Visão geral**: total em aberto e quantas parcelas estão perto de cancelar. Clicar num indicador filtra a tabela.
 - **Parcelas em aberto** com filtros: busca por nome/CPF/recibo, seguradora, ramo, **risco de cancelamento**, "cancela em até X dias" e "atraso mínimo". Dá para ordenar por qualquer coluna e exportar o resultado para o Excel.
 - **Saíram da lista**: parcelas que estavam na extração anterior e sumiram (provavelmente pagas).
+- **Documentos extraídos**: histórico, por dia, dos relatórios exatamente como vieram de cada
+  seguradora (ou como foram importados), com horário, origem (robô, reprocesso, importação manual),
+  parcelas e valor. Clique na data para abrir e baixar o arquivo de qualquer seguradora ou a planilha
+  consolidada do dia — para consulta ou auditoria. Os arquivos ficam em `downloads` e `saidas`.
 - Botão **Atualizar agora**, que roda o robô na hora.
 - Botão **↻ Reprocessar** no card de uma seguradora que deu erro hoje: tenta de novo só ela.
   As demais entram na planilha do dia com os arquivos já baixados (equivale a
