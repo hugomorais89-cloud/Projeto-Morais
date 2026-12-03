@@ -102,7 +102,11 @@ dialog.imp .bts button:disabled{opacity:.6;cursor:wait}
 .docs .sumiu{color:var(--sub);font-size:12px}
 .docs .antigo td{color:var(--sub)}
 .docs .selo{font-size:11px;padding:2px 7px;border-radius:9px;background:#eef2f7;color:var(--sub)}
-.tabela-wrap{background:var(--card);border:1px solid var(--linha);border-top:none;border-radius:0 0 8px 8px;overflow:auto}
+.tabela-wrap{background:var(--card);border:1px solid var(--linha);border-top:none;border-radius:0 0 8px 8px;overflow:auto;scrollbar-width:none}
+.tabela-wrap::-webkit-scrollbar{height:0}
+/* barra de rolagem horizontal que acompanha a tela (fica presa no rodapé enquanto a tabela está visível) */
+.rolagem{position:sticky;bottom:0;z-index:5;overflow-x:auto;overflow-y:hidden;height:16px;background:var(--card);border:1px solid var(--linha);border-top:none;border-radius:0 0 8px 8px;box-shadow:0 -2px 6px rgba(0,0,0,.06)}
+.rolagem div{height:1px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--linha);white-space:nowrap}
 th{background:#f8fafc;position:sticky;top:0;cursor:pointer;user-select:none;font-weight:600;color:#3b4654}
@@ -184,7 +188,10 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
     <button data-aba="documentos" title="Relatórios baixados das seguradoras, para consulta ou auditoria">Documentos extraídos</button>
   </div>
   <div class="docs" id="docs" hidden></div>
-  <div class="tabela-wrap"><table id="tabela"><thead></thead><tbody></tbody></table></div>
+  <div class="tabela-area">
+    <div class="tabela-wrap" id="tabela-wrap"><table id="tabela"><thead></thead><tbody></tbody></table></div>
+    <div class="rolagem" id="rolagem" title="Arraste para ver as outras colunas"><div></div></div>
+  </div>
   <div class="rodape-tab">
     <span id="contagem"></span>
     <span><button class="link" id="pg-ant">‹ Anterior</button> <span id="pg-info"></span> <button class="link" id="pg-prox">Próxima ›</button></span>
@@ -353,6 +360,20 @@ function celula(p, col) {
   }
 }
 
+// barra horizontal presa ao rodapé da tela, sincronizada com a tabela
+function ajustarRolagem() {
+  const wrap = $("#tabela-wrap"), barra = $("#rolagem");
+  barra.firstElementChild.style.width = wrap.scrollWidth + "px";
+  barra.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;
+  barra.scrollLeft = wrap.scrollLeft;
+}
+function sincronizar(de, para) {
+  de.addEventListener("scroll", () => { if (para.scrollLeft !== de.scrollLeft) para.scrollLeft = de.scrollLeft; });
+}
+sincronizar($("#tabela-wrap"), $("#rolagem"));
+sincronizar($("#rolagem"), $("#tabela-wrap"));
+window.addEventListener("resize", ajustarRolagem);
+
 function desenharTabela() {
   const cols = COLS[aba], lista = ordenar(filtradas());
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
@@ -370,13 +391,14 @@ function desenharTabela() {
   document.querySelectorAll("#tabela th").forEach(th => th.onclick = () => {
     const c = th.dataset.col; ordem = {col: c, asc: ordem.col === c ? !ordem.asc : true}; desenharTabela();
   });
+  ajustarRolagem();
 }
 
 function trocarAba(nova) {
   aba = nova; pagina = 0;
   document.querySelectorAll(".abas button").forEach(b => b.classList.toggle("ativa", b.dataset.aba === aba));
   $("#docs").hidden = aba !== "documentos";
-  [".filtros", ".tabela-wrap", ".rodape-tab"].forEach(sel => $(sel).hidden = aba === "documentos");
+  [".filtros", ".tabela-area", ".rodape-tab"].forEach(sel => $(sel).hidden = aba === "documentos");
   if (aba === "regularizadas" && !COLS.regularizadas.some(([c]) => c === ordem.col)) ordem = {col:"segurado", asc:true};
   if (aba === "abertas" && !COLS.abertas.some(([c]) => c === ordem.col)) ordem = {col:"dias_cancelar", asc:true};
 }
