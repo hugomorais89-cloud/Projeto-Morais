@@ -50,6 +50,22 @@ h2 small{font-weight:400;text-transform:none;letter-spacing:0;color:var(--sub);m
 .seg button.reproc{margin-top:10px;font-size:12.5px;padding:5px 10px;border:1px solid var(--erro);color:var(--erro);background:#fff;border-radius:6px;cursor:pointer}
 .seg button.reproc:hover:not(:disabled){background:var(--erro-bg)}
 .seg button.reproc:disabled{opacity:.6;cursor:wait}
+.seg .acoes{display:flex;gap:8px;flex-wrap:wrap}
+.seg button.importar{border-color:var(--azul2);color:var(--azul2)}
+.seg button.importar:hover:not(:disabled){background:var(--monitorar-bg)}
+dialog.imp{border:none;border-radius:10px;padding:0;width:min(520px,calc(100vw - 32px));box-shadow:0 10px 40px rgba(0,0,0,.25);color:var(--texto)}
+dialog.imp::backdrop{background:rgba(15,25,40,.45)}
+dialog.imp form{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+dialog.imp h3{margin:0;font-size:17px}
+dialog.imp .ajuda{color:var(--sub);font-size:13px;margin:0;line-height:1.45}
+dialog.imp label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+dialog.imp label span.opc{font-weight:400;color:var(--sub)}
+dialog.imp input[type=file]{font-size:13px;max-width:100%}
+dialog.imp .msg{color:var(--erro);font-size:13px;min-height:1em}
+dialog.imp .bts{display:flex;justify-content:flex-end;gap:8px}
+dialog.imp .bts button{padding:7px 14px;border-radius:6px;font-size:13.5px;cursor:pointer;border:1px solid var(--linha);background:#fff}
+dialog.imp .bts button.ok{background:var(--azul);border-color:var(--azul);color:#fff}
+dialog.imp .bts button:disabled{opacity:.6;cursor:wait}
 .hist{display:flex;gap:3px;margin-top:10px}
 .hist i{width:14px;height:14px;border-radius:3px;background:var(--pend-bg);display:block}
 .hist i.OK{background:var(--ok)} .hist i.ERRO{background:var(--erro)}
@@ -158,6 +174,16 @@ td.quebra{white-space:normal;min-width:160px;font-size:12px;color:var(--sub)}
   <img src="/marca/trankztech-icone.png" alt="">
   <span><b>trankztech</b> · tecnologia e IA da Morais Seguros</span>
 </footer>
+<dialog class="imp" id="dlg-imp">
+  <form method="dialog">
+    <h3 id="imp-titulo">Importar</h3>
+    <p class="ajuda">Baixe o relatório no portal da seguradora do mesmo jeito que o robô faria e envie aqui.
+      Ele passa pela mesma conversão e entra na planilha do dia e no painel como se o robô tivesse baixado.</p>
+    <div id="imp-campos" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="msg" id="imp-msg"></div>
+    <div class="bts"><button type="button" id="imp-cancelar">Cancelar</button><button type="submit" class="ok" id="imp-ok">Importar</button></div>
+  </form>
+</dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -191,7 +217,7 @@ const COLS = {
 
 async function api(url, opt) {
   const r = await fetch(url, opt);
-  if (!r.ok && r.status !== 409) throw new Error("Erro " + r.status);
+  if (!r.ok && r.status !== 409 && r.status !== 400) throw new Error(r.status === 413 ? "Arquivo grande demais" : "Erro " + r.status);
   return r.json();
 }
 
@@ -214,13 +240,18 @@ async function carregarPainel() {
       : s.ultima_ok ? `Último sucesso: ${DATA(s.ultima_ok)} ${HORA(s.ultima_ok)}` : "Nenhuma extração com sucesso ainda";
     const det = h && h.situacao !== "OK" ? `<div class="det">${esc(h.detalhe || "")}</div>` : "";
     const emCurso = estadoRobo.rodando && estadoRobo.alvo === s.nome;
+    const dis = estadoRobo.rodando ? "disabled" : "";
+    const importando = emCurso && estadoRobo.modo === "importacao";
     const reproc = h && h.situacao !== "OK" && s.chave
-      ? `<button class="reproc" data-chave="${esc(s.chave)}" data-nome="${esc(s.nome)}" ${estadoRobo.rodando ? "disabled" : ""}>${emCurso ? "Reprocessando…" : "↻ Reprocessar"}</button>` : "";
+      ? `<div class="acoes"><button class="reproc" data-chave="${esc(s.chave)}" data-nome="${esc(s.nome)}" ${dis}>${emCurso && !importando ? "Reprocessando…" : "↻ Reprocessar"}</button>`
+        + `<button class="reproc importar" data-chave="${esc(s.chave)}" ${dis} title="Enviar o relatório baixado manualmente do portal">${importando ? "Importando…" : "⇪ Importar"}</button></div>` : "";
     const hist = s.historico.map((x,i) => `<i class="${x||""}" title="${DATA(p.dias[i])}: ${x || "não rodou"}"></i>`).join("");
     return `<div class="seg ${cls}"><div class="topo"><span class="nome">${esc(s.nome)}</span><span class="selo ${cls}">${selo}</span></div>
             <div class="info">${info}</div>${det}${reproc}<div class="hist">${hist}</div></div>`;
   }).join("");
-  document.querySelectorAll("button.reproc").forEach(b => b.onclick = async () => {
+  seguradorasPainel = p.seguradoras;
+  document.querySelectorAll("button.importar").forEach(b => b.onclick = () => abrirImportacao(b.dataset.chave));
+  document.querySelectorAll("button.reproc:not(.importar)").forEach(b => b.onclick = async () => {
     if (!confirm(`Tentar de novo só a ${b.dataset.nome}? Leva alguns minutos.`)) return;
     const r = await api(`/api/reprocessar/${encodeURIComponent(b.dataset.chave)}`, {method: "POST"});
     if (!r.ok) alert(r.mensagem);
@@ -351,7 +382,7 @@ function mostrarRobo(r) {
   const mudou = !!estadoRobo.rodando !== !!r.rodando;
   estadoRobo = r;
   btn.disabled = r.rodando;
-  btn.textContent = r.rodando ? (r.alvo ? `Reprocessando ${r.alvo}…` : "Robô em execução…") : "Atualizar agora";
+  btn.textContent = r.rodando ? (r.alvo ? `${r.modo === "importacao" ? "Importando" : "Reprocessando"} ${r.alvo}…` : "Robô em execução…") : "Atualizar agora";
   document.querySelectorAll("button.reproc").forEach(b => b.disabled = r.rodando);
   if (mudou && r.rodando) carregarPainel();
   // o log do robô não aparece no painel (fica em logs\); o andamento é mostrado nos botões e cards
@@ -368,6 +399,35 @@ $("#btn-rodar").onclick = async () => {
   const r = await api("/api/executar", {method: "POST"});
   if (!r.ok) alert(r.mensagem);
   mostrarRobo(await api("/api/executar"));
+};
+
+// ---------------------------------------------------------------- importação manual
+let seguradorasPainel = [];
+function abrirImportacao(chave) {
+  const s = seguradorasPainel.find(x => x.chave === chave);
+  if (!s) return;
+  const dlg = $("#dlg-imp"), form = dlg.querySelector("form");
+  form.dataset.chave = chave;
+  $("#imp-titulo").textContent = `Importar ${s.nome}`;
+  $("#imp-campos").innerHTML = s.importacao.map(a =>
+    `<label>${esc(a.rotulo)}
+       <input type="file" name="${esc(a.id)}" accept=".csv,.txt,.xls,.xlsx,.xlsm,.html,.htm,.mhtml,.mht" ${a.obrigatorio ? "required" : ""}></label>`).join("");
+  $("#imp-msg").textContent = "";
+  $("#imp-ok").disabled = false;
+  dlg.showModal();
+}
+$("#imp-cancelar").onclick = () => $("#dlg-imp").close();
+$("#dlg-imp form").onsubmit = async ev => {
+  ev.preventDefault();
+  const form = ev.target, ok = $("#imp-ok");
+  ok.disabled = true; $("#imp-msg").textContent = "";
+  try {
+    const r = await api(`/api/importar/${encodeURIComponent(form.dataset.chave)}`, {method: "POST", body: new FormData(form)});
+    if (!r.ok) { $("#imp-msg").textContent = r.mensagem; ok.disabled = false; return; }
+    $("#dlg-imp").close();
+    mostrarRobo(await api("/api/executar"));
+    await carregarPainel();
+  } catch (e) { $("#imp-msg").textContent = e.message; ok.disabled = false; }
 };
 
 // ---------------------------------------------------------------- eventos

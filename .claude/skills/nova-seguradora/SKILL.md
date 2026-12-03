@@ -79,6 +79,13 @@ Convenções:
   RECIBO, RAMO, PARCELA, VENCIMENTO, VALOR, PAGAMENTO (via `forma_pagamento`), TELEFONE,
   SITUAÇÃO, PREV. CANCELAMENTO, COMISSÃO e DATA LIMITE quando o portal trouxer. Descarte linhas
   já pagas. Arquivo vazio = 0 parcelas (não é erro).
+- **Importação manual** (botão ⇪ Importar do painel, usado quando a extração falha): o
+  `normalizar` precisa aceitar o arquivo que a pessoa baixa à mão no portal. Se a seguradora
+  usa mais de um arquivo, ou se o portal não exporta, defina o atributo de classe `importacao`
+  (`[(id, rótulo, obrigatório), ...]`; o 1º vai para `normalizar`, os outros são gravados como
+  `<chave>_<id>_importado_<data_hora>.<ext>` ao lado dele). Exemplos: `yelum.py`, `mapfre.py`
+  e `hdi.py` (lê a tela salva como .mhtml). Teste com
+  `python -m robo --reprocessar <chave> --arquivo <chave>=<arquivo baixado à mão>`.
 - Período: siga o vídeo/equipe. Padrões já usados: últimos 30 dias (HDI, Bradesco, Zurich,
   MAPFRE vencidas), `config.DIAS_RETROATIVOS` (Allianz, Suhai), limite do portal (Novo: 15).
   Parcelas que vencem hoje entram.

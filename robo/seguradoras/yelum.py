@@ -50,6 +50,10 @@ DIAS_A_VENCER = 15
 
 class Yelum(Seguradora):
     nome = "YELUM / ALIRO"
+    importacao = [
+        ("atrasadas", "Exportação do filtro 'Atrasadas'", True),
+        ("avencer", "Exportação do filtro 'A Vencer' (opcional)", False),
+    ]
 
     def baixar(self, page) -> Path:
         usuario, senha = config.credencial("YELUM")

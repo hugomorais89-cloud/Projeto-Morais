@@ -7,6 +7,8 @@ Uso:
                                        # só converte um relatório já baixado
   python -m robo --reprocessar hdi     # nova tentativa só na HDI (as outras entram na
                                        # planilha com os arquivos já baixados hoje)
+  python -m robo --reprocessar hdi --arquivo hdi=C:\\caminho\\pagina.mhtml
+                                       # importação manual (botão Importar do painel)
 """
 from __future__ import annotations
 
@@ -57,7 +59,9 @@ def main(argv=None) -> int:
         if reprocessar not in SEGURADORAS:
             log.error("Seguradora desconhecida: %s (opções: %s)", reprocessar, list(SEGURADORAS))
             return 2
-        log.info("Reprocessando só %s", SEGURADORAS[reprocessar].nome)
+        importando = reprocessar in arquivos_manuais  # importação manual pelo painel
+        log.info("%s %s", "Importação manual:" if importando else "Reprocessando só",
+                 SEGURADORAS[reprocessar].nome)
         dia = datetime.now().strftime("%Y-%m-%d")
         do_dia = banco.arquivos_ok_do_dia(dia)
         situacoes = banco.situacoes_do_dia(dia)
@@ -140,7 +144,8 @@ def main(argv=None) -> int:
         # as outras já estão no histórico de hoje: grava só a reprocessada
         nome = SEGURADORAS[reprocessar].nome
         banco.salvar_execucao(inicio, [s for s in status if s["seguradora"] == nome],
-                              {nome: dados[nome]} if nome in dados else {}, origem="reprocesso")
+                              {nome: dados[nome]} if nome in dados else {},
+                              origem="importacao" if importando else "reprocesso")
         status = [s for s in status if s["seguradora"] == nome]
     else:
         banco.salvar_execucao(inicio, status, dados, origem="manual" if arquivos_manuais else "robo")

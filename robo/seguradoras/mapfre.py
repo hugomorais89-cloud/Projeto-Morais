@@ -46,6 +46,10 @@ DIAS_REPROGRAMADAS = 14
 
 class Mapfre(Seguradora):
     nome = "MAPFRE"
+    importacao = [
+        ("vencidas", "Exportação do status 'Vencida'", True),
+        ("reprogramadas", "Exportação 'A vencer' reprogramadas (opcional)", False),
+    ]
 
     def baixar(self, page) -> Path:
         usuario, senha = config.credencial("MAPFRE")

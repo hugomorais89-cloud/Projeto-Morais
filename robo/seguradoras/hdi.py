@@ -52,6 +52,12 @@ CAMPOS = ["documento", "parcela", "total_parcelas", "vencimento", "limite_vistor
 
 class Hdi(Seguradora):
     nome = "HDI"
+    importacao = [
+        ("pagina", "Tela Parcela com o resultado da busca, salva no Chrome com Ctrl+S → "
+                   "tipo 'Página da Web, arquivo único' (.mhtml)", True),
+        ("pagina2", "Página 2 do resultado, salva do mesmo jeito (se houver)", False),
+        ("pagina3", "Página 3 do resultado (se houver)", False),
+    ]
 
     def baixar(self, page) -> Path:
         usuario, senha = config.credencial("HDI")
@@ -184,8 +190,93 @@ class Hdi(Seguradora):
             "data_pagamento": "", "data_prev": "", "forma_pagamento": forma, "cobertura_ate": "",
         }
 
+    @staticmethod
+    def _htmls_da_pagina(arquivo: Path) -> list[str]:
+        """Conteúdo HTML de uma página salva: .mhtml (com os iframes) ou .html."""
+        bruto = arquivo.read_bytes()
+        if b"multipart/related" in bruto[:4000].lower():
+            import email
+            from email import policy
+
+            msg = email.message_from_bytes(bruto, policy=policy.default)
+            htmls = []
+            for p in msg.walk():
+                if p.get_content_type() != "text/html":
+                    continue
+                dados = p.get_payload(decode=True) or b""
+                try:
+                    htmls.append(dados.decode(p.get_content_charset() or "utf-8"))
+                except (UnicodeDecodeError, LookupError):
+                    htmls.append(dados.decode("latin-1"))
+            return htmls
+        try:
+            return [bruto.decode("utf-8-sig")]
+        except UnicodeDecodeError:
+            return [bruto.decode("latin-1")]
+
+    def _ler_pagina_salva(self, arquivo: Path) -> pd.DataFrame:
+        """Importação manual: lê as parcelas da tela Parcela salva pelo navegador."""
+        from html.parser import HTMLParser
+
+        class _Linhas(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.linhas, self._linha, self._celula = [], None, None
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "tr":
+                    self._linha = []
+                elif tag == "td" and self._linha is not None:
+                    self._celula = []
+
+            def handle_endtag(self, tag):
+                if tag == "td" and self._celula is not None:
+                    self._linha.append(" ".join("".join(self._celula).split()))
+                    self._celula = None
+                elif tag == "tr" and self._linha is not None:
+                    self.linhas.append(self._linha)
+                    self._linha = None
+
+            def handle_data(self, data):
+                if self._celula is not None:
+                    self._celula.append(data)
+
+        # páginas seguintes do resultado importadas junto (hdi_pagina2_importado_..., etc.)
+        arquivos = [arquivo]
+        if "_pagina_importado_" in arquivo.stem:
+            arquivos += sorted(arquivo.parent.glob(
+                arquivo.stem.replace("_pagina_importado_", "_pagina?_importado_") + ".*"))
+        vistas: dict[tuple, dict] = {}
+        for html in (h for a in arquivos for h in self._htmls_da_pagina(a)):
+            p = _Linhas()
+            p.feed(html)
+            trs = p.linhas
+            for i, celulas in enumerate(trs):
+                if not celulas or not RE_DOC.search(celulas[0]):
+                    continue
+                linha = self._linha(celulas)
+                for prox in trs[i + 1:i + 3]:
+                    m = RE_COBERTURA.search(" ".join(prox))
+                    if m:
+                        linha["cobertura_ate"] = m.group(1)
+                        break
+                vistas[(linha["documento"], linha["parcela"])] = linha
+        if not vistas:
+            raise ValueError(
+                "Não encontrei parcelas na página salva da HDI. Faça a busca na tela Parcela "
+                "(últimos 30 dias, ATRASADAS) e, com o resultado na tela, salve com Ctrl+S "
+                "escolhendo 'Página da Web, arquivo único (.mhtml)'.")
+        log.info("HDI: %d parcelas lidas da página salva", len(vistas))
+        df = pd.DataFrame(list(vistas.values()), columns=CAMPOS, dtype=str)
+        df.columns = [c.upper() for c in df.columns]
+        return df
+
     def normalizar(self, arquivo: Path) -> pd.DataFrame:
-        df = ler_tabela(arquivo)
+        arquivo = Path(arquivo)
+        if arquivo.suffix.lower() in (".mhtml", ".mht", ".html", ".htm"):
+            df = self._ler_pagina_salva(arquivo)
+        else:
+            df = ler_tabela(arquivo)
         linhas = []
         for _, l in df.iterrows():
             posicao = texto(l.get("POSICAO"))

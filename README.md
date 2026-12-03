@@ -77,6 +77,13 @@ Um site para acompanhar tudo num lugar só, aberto pelo navegador:
 - Botão **↻ Reprocessar** no card de uma seguradora que deu erro hoje: tenta de novo só ela.
   As demais entram na planilha do dia com os arquivos já baixados (equivale a
   `executar.bat --reprocessar hdi`).
+- Botão **⇪ Importar** no mesmo card: para quando o robô não consegue. A equipe baixa o relatório
+  manualmente no portal (o mesmo arquivo que o robô baixaria) e envia pelo painel; ele passa pela
+  mesma conversão e a seguradora entra na planilha do dia, no histórico e no painel como se o robô
+  tivesse baixado (origem "importacao"). Yelum e MAPFRE aceitam o 2º arquivo (A Vencer /
+  reprogramadas). A **HDI** não exporta: com o resultado da busca na tela Parcela, salve a página
+  no Chrome com **Ctrl+S → "Página da Web, arquivo único" (.mhtml)** e envie (até 3 páginas de
+  resultado).
 
 Classificação de risco (pela data prevista de cancelamento informada pela seguradora):
 

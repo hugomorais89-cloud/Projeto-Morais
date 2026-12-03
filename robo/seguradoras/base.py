@@ -48,6 +48,12 @@ COLUNAS = COLUNAS_MODELO + COLUNAS_EXTRAS
 
 class Seguradora:
     nome: str = ""  # nome que aparece na coluna SEGURADORA
+    # Arquivos pedidos na importação manual pelo painel (quando a extração dá erro):
+    # (id, rótulo mostrado, obrigatório). O 1º é o arquivo passado a normalizar(); os demais
+    # são salvos com o nome que normalizar() procura ao lado dele.
+    importacao: list[tuple[str, str, bool]] = [
+        ("relatorio", "Relatório exportado do portal (o mesmo arquivo que o robô baixa)", True),
+    ]
 
     def baixar(self, page) -> Path:  # pragma: no cover - depende do site
         raise NotImplementedError

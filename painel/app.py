@@ -21,6 +21,7 @@ PASTA_WEB = Path(__file__).resolve().parent / "web"
 DIAS_HISTORICO = 14
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024  # importação manual de relatórios
 
 
 # ------------------------------------------------------------------ acesso
@@ -100,6 +101,8 @@ def api_painel():
         seguradoras.append({
             "nome": nome,
             "chave": chaves.get(nome),
+            "importacao": [{"id": i, "rotulo": r, "obrigatorio": o}
+                           for i, r, o in SEGURADORAS[chaves[nome]].importacao] if nome in chaves else [],
             "hoje": hoje_info,
             "ultima_ok": ok["horario"] if ok else None,
             "historico": [(por_dia.get((nome, d)) or {}).get("situacao") for d in dias],
@@ -174,7 +177,7 @@ def api_parcelas():
 
 
 # ----------------------------------------------------- rodar o robô pelo site
-_robo = {"processo": None, "inicio": None, "log": "", "alvo": None}
+_robo = {"processo": None, "inicio": None, "log": "", "alvo": None, "modo": None}
 _trava = threading.Lock()
 
 
@@ -185,6 +188,7 @@ def _estado_robo() -> dict:
         "rodando": rodando,
         "inicio": _robo["inicio"],
         "alvo": _robo["alvo"],
+        "modo": _robo["modo"],
         "codigo_saida": None if p is None or rodando else p.returncode,
         "log": _robo["log"][-3000:],
     }
@@ -195,15 +199,23 @@ def _acompanhar(p):
         _robo["log"] += linha
 
 
-def _iniciar(argumentos: list[str], alvo: str | None = None):
+def _iniciar(argumentos: list[str], alvo: str | None = None, modo: str | None = None,
+             antes=None):
     with _trava:
         if _estado_robo()["rodando"]:
             return jsonify({"ok": False, "mensagem": "O robô já está em execução."}), 409
+        if antes:  # ex.: gravar os arquivos importados (só se o robô não estiver rodando)
+            erro = antes()
+            if erro:
+                return jsonify({"ok": False, "mensagem": erro}), 400
+        if callable(argumentos):  # montados depois de antes() (ex.: nome do arquivo gravado)
+            argumentos = argumentos()
         p = subprocess.Popen(
             [sys.executable, "-m", "robo", *argumentos], cwd=config.RAIZ, text=True,
             encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
-        _robo.update(processo=p, inicio=datetime.now().isoformat(" ", "seconds"), log="", alvo=alvo)
+        _robo.update(processo=p, inicio=datetime.now().isoformat(" ", "seconds"), log="", alvo=alvo,
+                     modo=modo)
         threading.Thread(target=_acompanhar, args=(p,), daemon=True).start()
     return jsonify({"ok": True})
 
@@ -220,7 +232,48 @@ def api_reprocessar(chave: str):
     """Nova tentativa só para uma seguradora (botão no card de quem deu erro hoje)."""
     if chave not in SEGURADORAS:
         return jsonify({"ok": False, "mensagem": "Seguradora desconhecida."}), 404
-    return _iniciar(["--reprocessar", chave], alvo=SEGURADORAS[chave].nome)
+    return _iniciar(["--reprocessar", chave], alvo=SEGURADORAS[chave].nome, modo="reprocesso")
+
+
+EXTENSOES_IMPORTACAO = {".csv", ".txt", ".xls", ".xlsx", ".xlsm", ".html", ".htm", ".mhtml", ".mht"}
+
+
+@app.post("/api/importar/<chave>")
+@exige_login
+def api_importar(chave: str):
+    """Importação manual do relatório de uma seguradora que deu erro (botão Importar).
+
+    Os arquivos vão para downloads/ e passam pela mesma conversão do robô; a seguradora
+    entra na planilha do dia e no histórico como se o robô tivesse baixado."""
+    if chave not in SEGURADORAS:
+        return jsonify({"ok": False, "mensagem": "Seguradora desconhecida."}), 404
+    cls = SEGURADORAS[chave]
+    marca = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    principal = config.PASTA_DOWNLOADS / "x"  # definido em gravar()
+
+    def gravar():
+        nonlocal principal
+        enviados = {}
+        for parte, rotulo, obrigatorio in cls.importacao:
+            f = request.files.get(parte)
+            if not f or not f.filename:
+                if obrigatorio:
+                    return f"Escolha o arquivo: {rotulo}"
+                continue
+            ext = Path(f.filename).suffix.lower()
+            if ext not in EXTENSOES_IMPORTACAO:
+                return f"Tipo de arquivo não aceito ({ext or 'sem extensão'}): {f.filename}"
+            enviados[parte] = (f, ext)
+        config.PASTA_DOWNLOADS.mkdir(parents=True, exist_ok=True)
+        for parte, (f, ext) in enviados.items():
+            destino = config.PASTA_DOWNLOADS / f"{chave}_{parte}_importado_{marca}{ext}"
+            f.save(destino)
+            if parte == cls.importacao[0][0]:
+                principal = destino
+        return None
+
+    return _iniciar(lambda: ["--reprocessar", chave, "--arquivo", f"{chave}={principal}"],
+                    alvo=cls.nome, modo="importacao", antes=gravar)
 
 
 @app.get("/api/executar")
